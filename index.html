@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Иш кунлари</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1b1d29;--mut:#737891;--ac:#6c4cf1;--ok:#1fa971;--bad:#e5484d;--bd:#e3e5ee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12131a;--card:#1c1e29;--tx:#eceefa;--mut:#8f94b0;--bd:#2c2f40;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px;max-width:480px;margin-inline:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:12px}
+h1{font-size:20px;margin:4px 0 12px}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.nav button{background:var(--bg);border:1px solid var(--bd);color:var(--tx);border-radius:10px;width:40px;height:40px;font-size:18px}
+.nav b{font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.wd{text-align:center;font-size:11px;color:var(--mut)}
+.d{aspect-ratio:1;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:14px;position:relative}
+.d.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.d.free{background:var(--bad);border-color:var(--bad);color:#fff}
+.d small{position:absolute;top:2px;right:4px;font-size:9px;opacity:.85}
+.d.rest{background:var(--card);color:var(--mut);border-style:dashed}
+.d.payd{background:var(--ok);border-color:var(--ok);color:#fff}
+.today{outline:2px solid var(--ok)}
+.row{display:flex;justify-content:space-between;padding:6px 0;font-size:15px}
+.row span:first-child{color:var(--mut)}
+.bar{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;border:1px solid var(--bd);margin:8px 0}
+.bar i{display:block;height:100%;background:var(--ac)}
+input{width:110px;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:15px;text-align:right}
+.hint{font-size:12px;color:var(--mut);margin-top:6px}
+</style>
+</head>
+<body>
+<h1>📅 Иш кунларим</h1>
+
+<div class="card" id="calcard">
+  <div class="nav"><button id="prev">‹</button><b id="title"></b><button id="next">›</button></div>
+  <div class="grid" id="wd"></div>
+  <div class="grid" id="grid" style="margin-top:6px"></div>
+  <div class="hint">Фақат бугунги кунни босиб «ишладим» деб белгилаш мумкин. Босилмай ўтган кун автоматик дам олиш куни (punktir) бўлиб қолади. 10 кун иш белгиланганидан кейинги кун автоматик 💰 ойлик куни бўлади (нариги одам ойлик беради) ва у кун ҳам ишлаган деб ҳисобланади.</div>
+</div>
+
+<div class="card" id="stats" style="display:none">
+  <div class="row"><span>Жами ишланган кун</span><b id="total">0</b></div>
+  <div class="row"><span>Тугаган даврлар (10+1)</span><b id="cycles">0</b></div>
+  <div class="row"><span>Жорий давр</span><b id="cur">0/10</b></div>
+  <div class="bar"><i id="barfill" style="width:0%"></i></div>
+  <div class="row"><span>Ҳақсиз қолган кунлар</span><b id="lost" style="color:var(--bad)">0</b></div>
+  <div class="row"><span>Бир кунлик ҳақ (сўм)</span><input id="rate" type="number" inputmode="numeric" placeholder="0"></div>
+  <div class="row"><span>Йўқотилган сумма</span><b id="lostsum">0</b></div>
+  <div class="hint" id="mode"></div>
+</div>
+
+<div class="card" id="money">
+  <div class="row"><span>Кейинги ойлик куни</span><b id="nextpay">—</b></div>
+  <div class="row"><span>Тўланадиган сумма</span><b id="paidsum">0</b></div>
+  <div class="row"><span>Олинган пул</span><b id="got" style="color:var(--ok)">0</b></div>
+  <div class="row"><span>Қолган тўлов</span><b id="remain">0</b></div>
+  <div id="payform" style="display:none;margin-top:8px">
+    <div class="row"><span>Қанча олдим (сўм)</span><input id="amt" type="number" inputmode="numeric" placeholder="0"></div>
+    <button id="paybtn" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;background:var(--ok);color:#fff;font-size:16px">💰 Пулни олдим</button>
+  </div>
+  <div id="paylist" class="hint"></div>
+</div>
+
+<div style="text-align:center;margin:8px"><button id="adm" style="border:0;background:none;color:var(--mut);font-size:13px">🔑 Эга киреши</button></div>
+<script>
+// ====== СОЗЛАМАЛАР ======
+const DB='https://ish-haqi-4e41f-default-rtdb.firebaseio.com';   // масалан: https://loyiha-default-rtdb.firebaseio.com
+const ADMIN_PIN='1234';              // ўз PIN-кодингизни ёзинг
+// ========================
+const PAID=10, CYC=11;
+let days=new Set(), rate=0, pays=[], canEdit=false;
+try{canEdit=localStorage.getItem('ish_admin')===ADMIN_PIN}catch(e){}
+const names=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const wdn=['Дш','Сш','Чш','Пш','Жм','Шн','Як'];
+document.getElementById('wd').innerHTML=wdn.map(w=>'<div class="wd">'+w+'</div>').join('');
+let cur=new Date();cur.setDate(1);
+const pad=n=>String(n).padStart(2,'0');
+const key=(y,m,d)=>y+'-'+pad(m+1)+'-'+pad(d);
+const todayKey=()=>{const t=new Date();return key(t.getFullYear(),t.getMonth(),t.getDate())};
+const api=(p,m,b)=>fetch(DB+p+'.json',{method:m||'GET',body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json());
+const ri=document.getElementById('rate');
+function nextDay(k){const [y,m,d]=k.split('-').map(Number);const n=new Date(y,m-1,d+1);return key(n.getFullYear(),n.getMonth(),n.getDate())}
+function build(){
+  const man=[...days].sort(), pos={}, pd=new Set();let c=0, skip=null;
+  for(const k of man){
+    if(skip){const sk=skip;skip=null;if(k===sk)continue}
+    c++;pos[k]=c;
+    if(c===PAID){const nd=nextDay(k);pos[nd]=CYC;pd.add(nd);skip=nd;c=0}
+  }
+  return {pos,pd,c};
+}
+function render(){
+  const y=cur.getFullYear(),m=cur.getMonth();
+  document.getElementById('title').textContent=names[m]+' '+y;
+  const sorted=[...days].sort(), B=build(), order=B.pos;
+  const first=(new Date(y,m,1).getDay()+6)%7, n=new Date(y,m+1,0).getDate(), tk=todayKey();
+  let h='';
+  for(let i=0;i<first;i++)h+='<div></div>';
+  for(let d=1;d<=n;d++){
+    const k=key(y,m,d), o=order[k];
+    let c='d';
+    if(o){c+=B.pd.has(k)?' payd':' on'}
+    if(!o&&sorted.length&&k>sorted[0]&&k<tk)c+=' rest';
+    if(k===tk)c+=' today';
+    h+='<button class="'+c+'" data-k="'+k+'">'+d+(o?'<small>'+(B.pd.has(k)?'💰':o)+'</small>':'')+'</button>';
+  }
+  document.getElementById('grid').innerHTML=h;
+  const total=Object.keys(B.pos).length, done=[...B.pd].filter(k=>k<=tk).length, inCycle=B.c;
+  document.getElementById('total').textContent=total;
+  const np=[...B.pd].sort().find(k=>k>=tk);
+  document.getElementById('nextpay').textContent=np?(np===tk?'Бугун! 💰':np.split('-').reverse().join('.')):'—';
+  document.getElementById('cycles').textContent=done;
+  document.getElementById('cur').textContent=inCycle+'/'+PAID;
+  document.getElementById('barfill').style.width=(inCycle/PAID*100)+'%';
+  document.getElementById('lost').textContent=done;
+  const fmt=v=>v.toLocaleString('ru-RU');
+  const payable=done*PAID*rate, got=pays.reduce((a,p)=>a+(+p.amount||0),0);
+  document.getElementById('lostsum').textContent=fmt(done*rate);
+  document.getElementById('paidsum').textContent=fmt(payable);
+  document.getElementById('got').textContent=fmt(got);
+  const rem=document.getElementById('remain');rem.textContent=fmt(payable-got);rem.style.color=(payable-got)>0?'var(--bad)':'var(--ok)';
+  const pl=document.getElementById('paylist');pl.textContent='';
+  [...pays].sort((a,b)=>a.ts-b.ts).forEach(p=>{
+    const r=document.createElement('div');r.className='row';
+    const a=document.createElement('span');a.textContent=new Date(p.ts).toLocaleDateString('ru-RU')+' — '+fmt(+p.amount||0);
+    r.appendChild(a);
+    if(canEdit){const x=document.createElement('button');x.textContent='✕';x.style.cssText='border:0;background:none;color:var(--bad);font-size:16px';x.onclick=()=>delPay(p.id);r.appendChild(x)}
+    pl.appendChild(r);
+  });
+  document.getElementById('stats').style.display=canEdit?'':'none';
+  document.getElementById('payform').style.display=canEdit?'':'none';
+  document.getElementById('adm').textContent=canEdit?'🔓 Чиқиш':'🔑 Эга киреши';
+  document.getElementById('mode').textContent='🟢 Онлайн: бошқа одам ҳам кўради';
+}
+async function load(){
+  try{
+    const d=await api('');
+    days=new Set(Object.keys((d&&d.days)||{}));
+    rate=(d&&d.rate)||0;
+    pays=Object.entries((d&&d.pay)||{}).map(([id,v])=>({id,amount:v.amount,ts:v.ts}));
+    if(document.activeElement!==ri)ri.value=rate||'';
+    render();
+  }catch(e){}
+}
+document.getElementById('grid').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b||!canEdit)return;
+  const k=b.dataset.k;if(k!==todayKey())return;
+  if(build().pd.has(k))return;
+  const on=!days.has(k);
+  if(on)days.add(k);else days.delete(k);
+  render();
+  try{await api('/days/'+k,on?'PUT':'DELETE',on?true:undefined)}catch(err){load()}
+});
+document.getElementById('prev').onclick=()=>{cur.setMonth(cur.getMonth()-1);render()};
+document.getElementById('next').onclick=()=>{cur.setMonth(cur.getMonth()+1);render()};
+ri.oninput=async()=>{rate=+ri.value||0;render();try{await api('/rate','PUT',rate)}catch(e){}};
+async function delPay(id){
+  pays=pays.filter(p=>p.id!==id);render();
+  try{await api('/pay/'+id,'DELETE')}catch(e){load()}
+}
+document.getElementById('paybtn').onclick=async()=>{
+  const inp=document.getElementById('amt'), v=+inp.value;
+  if(!(v>0))return;
+  inp.value='';
+  try{await api('/pay','POST',{amount:v,ts:Date.now()});load()}catch(e){}
+};
+document.getElementById('adm').onclick=()=>{
+  if(canEdit){canEdit=false;try{localStorage.removeItem('ish_admin')}catch(e){}render();return}
+  const p=prompt('PIN-код:');
+  if(p===ADMIN_PIN){canEdit=true;try{localStorage.setItem('ish_admin',p)}catch(e){}render()}
+  else if(p!==null)alert('PIN нотўғри');
+};
+render();load();setInterval(load,5000);
+</script>
+</body>
+</html>
