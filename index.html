@@ -32,7 +32,18 @@ input{width:110px;padding:8px;border-radius:10px;border:1px solid var(--bd);back
 </style>
 </head>
 <body>
-<h1>📅 Иш кунларим</h1>
+<h1 id="h1">📅 Иш кунларим</h1>
+<div id="home" class="card" style="display:none">
+  <b>Янги календарь яратиш</b>
+  <div class="row"><span>Исмингиз</span><input id="nm" style="width:170px;text-align:left"></div>
+  <div class="row"><span>PIN (камида 4 рақам)</span><input id="pn" type="password" inputmode="numeric"></div>
+  <div class="row"><span>Хожайин PIN (унга айтасиз)</span><input id="bp" type="password" inputmode="numeric"></div>
+  <div class="row"><span>Ойлик тури</span><select id="md" onchange="document.getElementById('pdrow').style.display=this.value==='cycle'?'':'none'" style="padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:15px"><option value="cycle">Ҳар 10 кунда (давр билан)</option><option value="daily">Ҳар куни</option><option value="month">Ойига бир марта</option></select></div>
+  <div class="row" id="pdrow"><span>Неча кунда ойлик оласиз</span><input id="pd" type="number" inputmode="numeric" value="10"></div>
+  <button id="mk" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;background:var(--ac);color:#fff;font-size:16px">Яратиш</button>
+  <div id="mine"></div>
+  <div class="hint">Яратгандан кейин ўз ҳаволангизни сақлаб қўйинг. Ҳаволани ҳақ берувчига берсангиз, у фақат кўради. Бошқа телефонда ўз ҳаволангизни очиб, «🔑 Эга киреши» орқали PIN билан кирасиз.</div>
+</div>
 
 <div class="card" id="calcard">
   <div class="nav"><button id="prev">‹</button><b id="title"></b><button id="next">›</button></div>
@@ -47,6 +58,7 @@ input{width:110px;padding:8px;border-radius:10px;border:1px solid var(--bd);back
   <div class="row"><span>Жорий давр</span><b id="cur">0/10</b></div>
   <div class="bar"><i id="barfill" style="width:0%"></i></div>
   <div class="row"><span>Ҳақсиз қолган кунлар</span><b id="lost" style="color:var(--bad)">0</b></div>
+  <div class="row"><span>Неча кунда ойлик оласиз</span><input id="pdays" type="number" inputmode="numeric" min="1" max="60"></div>
   <div class="row"><span>Бир кунлик ҳақ (сўм)</span><input id="rate" type="number" inputmode="numeric" placeholder="0"></div>
   <div class="row"><span>Йўқотилган сумма</span><b id="lostsum">0</b></div>
   <div class="hint" id="mode"></div>
@@ -55,24 +67,28 @@ input{width:110px;padding:8px;border-radius:10px;border:1px solid var(--bd);back
 <div class="card" id="money">
   <div class="row"><span>Кейинги ойлик куни</span><b id="nextpay">—</b></div>
   <div class="row"><span>Тўланадиган сумма</span><b id="paidsum">0</b></div>
-  <div class="row"><span>Олинган пул</span><b id="got" style="color:var(--ok)">0</b></div>
+  <div class="row"><span>Тасдиқ кутилмоқда</span><b id="pend">0</b></div>
+  <div class="row"><span>Тасдиқланган пул</span><b id="got" style="color:var(--ok)">0</b></div>
   <div class="row"><span>Қолган тўлов</span><b id="remain">0</b></div>
   <div id="payform" style="display:none;margin-top:8px">
-    <div class="row"><span>Қанча олдим (сўм)</span><input id="amt" type="number" inputmode="numeric" placeholder="0"></div>
-    <button id="paybtn" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;background:var(--ok);color:#fff;font-size:16px">💰 Пулни олдим</button>
+    <div class="row"><span>Қанча бердингиз (сўм)</span><input id="amt" type="number" inputmode="numeric" placeholder="0"></div>
+    <button id="paybtn" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;background:var(--ok);color:#fff;font-size:16px">💵 Ойлик бердим</button>
   </div>
   <div id="paylist" class="hint"></div>
 </div>
 
-<div style="text-align:center;margin:8px"><button id="adm" style="border:0;background:none;color:var(--mut);font-size:13px">🔑 Эга киреши</button></div>
+<div id="admw" style="text-align:center;margin:8px"><button id="adm" style="border:0;background:none;color:var(--mut);font-size:13px">🔑 Эга киреши</button> <button id="bsl" style="border:0;background:none;color:var(--mut);font-size:13px">🔑 Ҳақ берувчи киреши</button></div>
 <script>
 // ====== СОЗЛАМАЛАР ======
 const DB='https://ish-haqi-4e41f-default-rtdb.firebaseio.com';   // масалан: https://loyiha-default-rtdb.firebaseio.com
-const ADMIN_PIN='1234';              // ўз PIN-кодингизни ёзинг
 // ========================
-const PAID=10, CYC=11;
-let days=new Set(), rate=0, pays=[], canEdit=false;
-try{canEdit=localStorage.getItem('ish_admin')===ADMIN_PIN}catch(e){}
+let PAID=10, CYC=11, MODE='cycle';
+let days=new Set(), rate=0, pays=[], canEdit=false, PH='', NAME='', isBoss=false, BH='', confs={};
+const st=p=>confs[p.id]===undefined?'p':(confs[p.id]?'y':'n');
+const UID=new URLSearchParams(location.search).get('u');
+const $=id=>document.getElementById(id);
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}return null};
 const names=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const wdn=['Дш','Сш','Чш','Пш','Жм','Шн','Як'];
 document.getElementById('wd').innerHTML=wdn.map(w=>'<div class="wd">'+w+'</div>').join('');
@@ -84,6 +100,7 @@ const api=(p,m,b)=>fetch(DB+p+'.json',{method:m||'GET',body:b===undefined?undefi
 const ri=document.getElementById('rate');
 function nextDay(k){const [y,m,d]=k.split('-').map(Number);const n=new Date(y,m-1,d+1);return key(n.getFullYear(),n.getMonth(),n.getDate())}
 function build(){
+  if(MODE!=='cycle'){const m=[...days].sort(),p={};m.forEach((k,i)=>p[k]=i+1);return {pos:p,pd:new Set(),c:0}}
   const man=[...days].sort(), pos={}, pd=new Set();let c=0, skip=null;
   for(const k of man){
     if(skip){const sk=skip;skip=null;if(k===sk)continue}
@@ -111,37 +128,56 @@ function render(){
   const total=Object.keys(B.pos).length, done=[...B.pd].filter(k=>k<=tk).length, inCycle=B.c;
   document.getElementById('total').textContent=total;
   const np=[...B.pd].sort().find(k=>k>=tk);
-  document.getElementById('nextpay').textContent=np?(np===tk?'Бугун! 💰':np.split('-').reverse().join('.')):'—';
+  const curM=[...days].filter(k=>k.slice(0,7)===tk.slice(0,7)).length;
+  document.getElementById('nextpay').textContent=MODE==='daily'?'Ҳар куни':MODE==='month'?'Ой охирида (жорий ой: '+curM+' кун)':(np?(np===tk?'Бугун! 💰':np.split('-').reverse().join('.')):'—');
+  const cy=MODE==='cycle';
+  ['cycles','cur','lost','lostsum','pdays'].forEach(id=>{document.getElementById(id).parentElement.style.display=cy?'':'none'});
+  document.getElementById('barfill').parentElement.style.display=cy?'':'none';
   document.getElementById('cycles').textContent=done;
   document.getElementById('cur').textContent=inCycle+'/'+PAID;
   document.getElementById('barfill').style.width=(inCycle/PAID*100)+'%';
   document.getElementById('lost').textContent=done;
   const fmt=v=>v.toLocaleString('ru-RU');
-  const payable=done*PAID*rate, got=pays.reduce((a,p)=>a+(+p.amount||0),0);
+  const mk0=tk.slice(0,7);
+  const payable=MODE==='daily'?total*rate:MODE==='month'?[...days].filter(k=>k.slice(0,7)<mk0).length*rate:done*PAID*rate;
+  const got=pays.filter(p=>st(p)==='y').reduce((a,p)=>a+(+p.amount||0),0);
+  document.getElementById('pend').textContent=fmt(pays.filter(p=>st(p)==='p').reduce((a,p)=>a+(+p.amount||0),0));
   document.getElementById('lostsum').textContent=fmt(done*rate);
   document.getElementById('paidsum').textContent=fmt(payable);
   document.getElementById('got').textContent=fmt(got);
   const rem=document.getElementById('remain');rem.textContent=fmt(payable-got);rem.style.color=(payable-got)>0?'var(--bad)':'var(--ok)';
   const pl=document.getElementById('paylist');pl.textContent='';
+  const revd=new Set(pays.filter(p=>p.rev&&st(p)==='y').map(p=>p.rev));
   [...pays].sort((a,b)=>a.ts-b.ts).forEach(p=>{
     const r=document.createElement('div');r.className='row';
-    const a=document.createElement('span');a.textContent=new Date(p.ts).toLocaleDateString('ru-RU')+' — '+fmt(+p.amount||0);
+    const a=document.createElement('span'), s0=st(p);
+    a.textContent=new Date(p.ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' — '+fmt(+p.amount||0)+(p.rev?' (тузатиш)':'')+(s0==='y'?' ✅':s0==='n'?' ❌ рад этилган':' ⏳');
+    if(revd.has(p.id)||s0==='n')a.style.textDecoration='line-through';
     r.appendChild(a);
-    if(canEdit){const x=document.createElement('button');x.textContent='✕';x.style.cssText='border:0;background:none;color:var(--bad);font-size:16px';x.onclick=()=>delPay(p.id);r.appendChild(x)}
+    const mkb=(t,c,f)=>{const x=document.createElement('button');x.textContent=t;x.style.cssText='border:0;background:none;color:'+c+';font-size:13px';x.onclick=f;r.appendChild(x)};
+    if(canEdit&&s0==='p'){mkb('✅ Олдим','var(--ok)',()=>confPay(p,true));mkb('❌','var(--bad)',()=>confPay(p,false))}
+    if(isBoss&&!p.rev&&s0==='y'&&!revd.has(p.id))mkb('↩ Тузатиш','var(--bad)',()=>revPay(p));
     pl.appendChild(r);
   });
   document.getElementById('stats').style.display=canEdit?'':'none';
-  document.getElementById('payform').style.display=canEdit?'':'none';
+  document.getElementById('payform').style.display=isBoss?'':'none';
   document.getElementById('adm').textContent=canEdit?'🔓 Чиқиш':'🔑 Эга киреши';
+  document.getElementById('bsl').textContent=isBoss?'🔓 Чиқиш (хожайин)':'🔑 Ҳақ берувчи киреши';
   document.getElementById('mode').textContent='🟢 Онлайн: бошқа одам ҳам кўради';
 }
 async function load(){
   try{
-    const d=await api('');
-    days=new Set(Object.keys((d&&d.days)||{}));
-    rate=(d&&d.rate)||0;
-    pays=Object.entries((d&&d.pay)||{}).map(([id,v])=>({id,amount:v.amount,ts:v.ts}));
+    const d=await api('/u/'+UID);
+    if(!d){$('h1').textContent='❌ Календарь топилмади';return}
+    NAME=d.name||'';PH=d.ph||'';PAID=+d.paid||10;MODE=d.mode||'cycle';CYC=PAID+1;rate=d.rate||0;
+    canEdit=!!PH&&ls('ish_k_'+UID)===PH;
+    BH=d.bh||'';isBoss=!!BH&&ls('ish_b_'+UID)===BH;
+    confs={};Object.entries(d.conf||{}).forEach(([id,v])=>{confs[id]=!!(v&&v.ok)});
+    days=new Set(Object.keys(d.days||{}));
+    pays=Object.entries(d.pay||{}).map(([id,v])=>({id,amount:v.amount,ts:v.ts,rev:v.rev||''}));
+    $('h1').textContent='📅 '+(NAME||'Иш кунларим');
     if(document.activeElement!==ri)ri.value=rate||'';
+    if(document.activeElement!==$('pdays'))$('pdays').value=PAID;
     render();
   }catch(e){}
 }
@@ -152,28 +188,58 @@ document.getElementById('grid').addEventListener('click',async e=>{
   const on=!days.has(k);
   if(on)days.add(k);else days.delete(k);
   render();
-  try{await api('/days/'+k,on?'PUT':'DELETE',on?true:undefined)}catch(err){load()}
+  try{await api('/u/'+UID+'/days/'+k,on?'PUT':'DELETE',on?true:undefined)}catch(err){load()}
 });
 document.getElementById('prev').onclick=()=>{cur.setMonth(cur.getMonth()-1);render()};
 document.getElementById('next').onclick=()=>{cur.setMonth(cur.getMonth()+1);render()};
-ri.oninput=async()=>{rate=+ri.value||0;render();try{await api('/rate','PUT',rate)}catch(e){}};
-async function delPay(id){
-  pays=pays.filter(p=>p.id!==id);render();
-  try{await api('/pay/'+id,'DELETE')}catch(e){load()}
+ri.oninput=async()=>{rate=+ri.value||0;render();try{await api('/u/'+UID+'/rate','PUT',rate)}catch(e){}};
+async function revPay(p){
+  if(!confirm(fmt0(+p.amount)+' сўмлик ёзув бекор қилинадими? Ёзув ўчмайди, тузатиш қўшилади.'))return;
+  try{await api('/u/'+UID+'/pay','POST',{amount:-(+p.amount),ts:Date.now(),rev:p.id,by:'b'});load()}catch(e){}
 }
+const fmt0=v=>v.toLocaleString('ru-RU');
 document.getElementById('paybtn').onclick=async()=>{
   const inp=document.getElementById('amt'), v=+inp.value;
   if(!(v>0))return;
   inp.value='';
-  try{await api('/pay','POST',{amount:v,ts:Date.now()});load()}catch(e){}
+  try{await api('/u/'+UID+'/pay','POST',{amount:v,ts:Date.now(),by:'b'});load()}catch(e){}
 };
-document.getElementById('adm').onclick=()=>{
-  if(canEdit){canEdit=false;try{localStorage.removeItem('ish_admin')}catch(e){}render();return}
-  const p=prompt('PIN-код:');
-  if(p===ADMIN_PIN){canEdit=true;try{localStorage.setItem('ish_admin',p)}catch(e){}render()}
-  else if(p!==null)alert('PIN нотўғри');
+$('pdays').oninput=async()=>{const v=+$('pdays').value;if(v>=1&&v<=60){PAID=v;CYC=v+1;render();try{await api('/u/'+UID+'/paid','PUT',v)}catch(e){}}};
+async function confPay(p,ok){
+  if(!confirm(ok?fmt0(+p.amount)+' сўм олганингизни тасдиқлайсизми? Буни кейин ўзгартириб бўлмайди.':'Бу ёзувни рад этасизми? Буни кейин ўзгартириб бўлмайди.'))return;
+  try{await api('/u/'+UID+'/conf/'+p.id,'PUT',{ok:ok,ts:Date.now()});load()}catch(e){}
+}
+$('bsl').onclick=async()=>{
+  if(isBoss){ls('ish_b_'+UID,null);isBoss=false;render();return}
+  if(!BH){alert('Бу календарда ҳақ берувчи PIN белгиланмаган');return}
+  const p=prompt('Ҳақ берувчи PIN-коди:');if(p===null)return;
+  const h=await sha(UID+'b'+p);
+  if(h===BH){ls('ish_b_'+UID,h);isBoss=true;render()}else alert('PIN нотўғри');
 };
-render();load();setInterval(load,5000);
+$('adm').onclick=async()=>{
+  if(canEdit){ls('ish_k_'+UID,null);canEdit=false;render();return}
+  const p=prompt('PIN-код:');if(p===null)return;
+  const h=await sha(UID+p);
+  if(h===PH){ls('ish_k_'+UID,h);canEdit=true;render()}else alert('PIN нотўғри');
+};
+async function mk(){
+  const nm=$('nm').value.trim(), pn=$('pn').value, pd=+$('pd').value||10, md=$('md').value, bp=$('bp').value;
+  if(!nm||pn.length<4||bp.length<4){alert('Исмингизни, ўз PIN ингизни ва хожайин PIN ини (камида 4 рақам) ёзинг');return}
+  const id='u'+Math.random().toString(36).slice(2,9), ph=await sha(id+pn), bh=await sha(id+'b'+bp);
+  try{await api('/u/'+id,'PUT',{name:nm,ph,bh,paid:pd,mode:md,rate:0})}catch(e){alert('Хато, қайта уриниб кўринг');return}
+  ls('ish_k_'+id,ph);ls('ish_n_'+id,nm);location.search='?u='+id;
+}
+function initHome(){
+  document.querySelectorAll('#calcard,#stats,#money,#admw').forEach(e=>e.style.display='none');
+  $('h1').textContent='📅 Иш кунлари календари';
+  $('home').style.display='';
+  $('mk').onclick=mk;
+  const box=$('mine');
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('ish_n_')){
+    const a=document.createElement('a');a.href='?u='+k.slice(6);a.textContent='📅 '+localStorage.getItem(k);a.style.cssText='display:block;padding:10px 0;color:var(--ac);font-size:16px';box.appendChild(a)}}}catch(e){}
+  if(box.children.length)box.insertAdjacentHTML('afterbegin','<div class="hint">Менинг календарларим:</div>');
+}
+if(UID){render();load();setInterval(load,5000)}else initHome();
 </script>
 </body>
 </html>
